@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>الاستعلام عن بيانات الموظف</title>
+<style>
+  :root {
+    --bg: #f4f6f9;
+    --card: #ffffff;
+    --text: #1f2933;
+    --muted: #616e7c;
+    --accent: #1d4ed8;
+    --accent-dark: #1e3a8a;
+    --border: #e4e7eb;
+    --ok-bg: #ecfdf5;
+    --ok-border: #10b981;
+    --err-bg: #fef2f2;
+    --err-border: #ef4444;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 48px 16px;
+  }
+  .container { width: 100%; max-width: 520px; }
+  h1 { font-size: 1.5rem; margin: 0 0 6px; }
+  .sub { color: var(--muted); margin: 0 0 24px; font-size: 0.95rem; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 24px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+  }
+  label { display: block; font-weight: 600; margin-bottom: 8px; }
+  input {
+    width: 100%;
+    padding: 12px 14px;
+    font-size: 1.05rem;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-family: inherit;
+  }
+  input:focus { outline: 2px solid var(--accent); border-color: transparent; }
+  button {
+    margin-top: 14px;
+    width: 100%;
+    padding: 12px;
+    font-size: 1.05rem;
+    font-weight: 600;
+    font-family: inherit;
+    color: #fff;
+    background: var(--accent);
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+  }
+  button:hover { background: var(--accent-dark); }
+  button:disabled { opacity: 0.6; cursor: wait; }
+  .result { margin-top: 20px; }
+  .msg {
+    padding: 14px 16px;
+    border-radius: 8px;
+    border-right: 4px solid var(--err-border);
+    background: var(--err-bg);
+  }
+  .emp {
+    border-radius: 8px;
+    border-right: 4px solid var(--ok-border);
+    background: var(--ok-bg);
+    padding: 16px;
+    margin-bottom: 12px;
+  }
+  .row { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; }
+  .row + .row { border-top: 1px solid rgba(0,0,0,0.06); }
+  .k { color: var(--muted); }
+  .v { font-weight: 600; text-align: left; }
+  .loading { color: var(--muted); }
+</style>
+</head>
+<body>
+  <div class="container">
+    <h1>الاستعلام عن بيانات الموظف</h1>
+    <p class="sub">اكتب الاسم الرباعي كما هو مسجّل لعرض اسم الأم والرقم الوظيفي.</p>
+
+    <div class="card">
+      <form id="form">
+        <label for="name">الاسم الرباعي</label>
+        <input id="name" type="text" autocomplete="off" placeholder="مثال: احمد خالد جبر خالد" required>
+        <button id="btn" type="submit">بحث</button>
+      </form>
+      <div id="result" class="result"></div>
+    </div>
+  </div>
+
+<script>
+  // ضع هنا رابط تطبيق الويب الذي تحصل عليه بعد نشر سكربت Apps Script
+  const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzWlLU5zyLJ2ZTWB3J2g7dBMKb0FqLIFQdWef3yiMlygpl2KwvUpwTbfS1nhadl6sSu/exec';
+
+  const form = document.getElementById('form');
+  const input = document.getElementById('name');
+  const btn = document.getElementById('btn');
+  const result = document.getElementById('result');
+
+  function esc(s) {
+    const d = document.createElement('div');
+    d.textContent = s;
+    return d.innerHTML;
+  }
+
+  // طلب عبر JSONP (وسم script) لتجنّب قيود CORS
+  function jsonp(url) {
+    return new Promise((resolve, reject) => {
+      const cb = 'cb_' + Date.now() + '_' + Math.floor(Math.random() * 1e6);
+      const s = document.createElement('script');
+      const timer = setTimeout(() => { cleanup(); reject(new Error('timeout')); }, 20000);
+      function cleanup() { clearTimeout(timer); delete window[cb]; s.remove(); }
+      window[cb] = (data) => { cleanup(); resolve(data); };
+      s.onerror = () => { cleanup(); reject(new Error('network')); };
+      s.src = url + '&callback=' + cb;
+      document.body.appendChild(s);
+    });
+  }
+
+  function showMsg(text) {
+    result.innerHTML = '<div class="msg">' + esc(text) + '</div>';
+  }
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const name = input.value.trim().replace(/\s+/g, ' ');
+    if (name.split(' ').length < 4) {
+      showMsg('يرجى كتابة الاسم الرباعي كاملاً.');
+      return;
+    }
+    btn.disabled = true;
+    result.innerHTML = '<p class="loading">جارٍ البحث…</p>';
+    try {
+      const data = await jsonp(SCRIPT_URL + '?name=' + encodeURIComponent(name));
+      if (!data.ok) {
+        showMsg(data.error || 'حدث خطأ، حاول مرة أخرى.');
+      } else if (!data.matches.length) {
+        showMsg('لم يتم العثور على موظف بهذا الاسم. تأكد من كتابة الاسم الرباعي بشكل صحيح.');
+      } else {
+        result.innerHTML = data.matches.map(m =>
+          '<div class="emp">' +
+            '<div class="row"><span class="k">الاسم</span><span class="v">' + esc(m.name) + '</span></div>' +
+            '<div class="row"><span class="k">اسم الأم</span><span class="v">' + esc(m.mother) + '</span></div>' +
+            '<div class="row"><span class="k">الرقم الوظيفي</span><span class="v">' + (m.id ? esc(m.id) : 'غير مسجّل') + '</span></div>' +
+          '</div>'
+        ).join('');
+      }
+    } catch (err) {
+      showMsg('تعذّر الاتصال بالخادم. تحقق من الاتصال بالإنترنت وحاول مجدداً.');
+    } finally {
+      btn.disabled = false;
+    }
+  });
+</script>
+</body>
+</html>
